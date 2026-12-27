@@ -37,9 +37,7 @@
     "**/*.tsx",
     "**/*.mts",
     ".next-api/types/**/*.ts",
-    ".next-api/dev/types/**/*.ts",
-    ".next-api-phase1/types/**/*.ts",
-    ".next-api-phase1/dev/types/**/*.ts"
+    ".next-api/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"
