@@ -1,0 +1,52 @@
+{
+  "name": "callsync-platform",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm run build:frontend && next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "tsc --noEmit",
+    "verify:backend": "tsx scripts/verify-backend.ts",
+    "db:migrate": "node scripts/migrate.mjs",
+    "dev:api": "next dev --hostname 127.0.0.1 --port 3001",
+    "dev:frontend": "vite",
+    "build:frontend": "vite build"
+  },
+  "dependencies": {
+    "@livekit/protocol": "^1.56.0",
+    "@xyflow/react": "^13.0.3",
+    "clsx": "^2.1.1",
+    "framer-motion": "^15.0.1",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
+    "livekit-client": "^2.26.3",
+    "livekit-server-sdk": "^2.20.2",
+    "lucide-react": "^1.88.0",
+    "next": "16.5.0",
+    "pg": "^8.23.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router-dom": "^7.18.8",
+    "recharts": "^3.11.3",
+    "tailwind-merge": "^3.7.3",
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/turbopack": "4.3.3",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^20",
+    "@types/pg": "^8.23.1",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^5.2.0",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.0",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vite": "^7.3.8"
+  }
+}
