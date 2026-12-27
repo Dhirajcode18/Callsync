@@ -1,4 +1,4 @@
-# CallSync
+# Callsync
 
 The frontend is a React single-page app built with Vite and React Router. React pages live in `src/frontend/pages`, and shared UI lives in `src/components`. Next.js runs the HTTP API and serves the compiled React app in production. PostgreSQL is accessed from the API server.
 
