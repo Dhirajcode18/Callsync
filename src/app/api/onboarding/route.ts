@@ -11,6 +11,7 @@ import type { OnboardingChannels } from "@/lib/onboarding-channels";
 import { phoneHint, validOnboardingPhone } from "@/lib/onboarding-phone";
 
 const OnboardingSchema = z.object({
+  expectedOrgId: z.string().uuid().optional(),
   fullName: z.string().trim().min(2).max(120),
   phone: z.string().trim().refine(validOnboardingPhone, phoneHint).transform(value => value.replace(" ", "")),
   invites: z
@@ -99,6 +100,11 @@ export async function POST(req: Request) {
     }
 
     const user = await requireRole(["super_admin"]);
+    // A different tab may have changed the session since the form was opened.
+    // The session remains the sole authority for all workspace queries.
+    if (input.expectedOrgId !== user.orgId) {
+      return json({code:"WORKSPACE_CHANGED", error:"Your workspace changed. Refresh before continuing setup."},409);
+    }
     const channels = checkChannelConfiguration(input.channels);
     const db=await pool().connect();
     const issued: Array<InvitationData & { token: string }> = [];
@@ -107,13 +113,14 @@ export async function POST(req: Request) {
     try {
       await db.query("BEGIN");
       const {rows:[org]} = await db.query(`
-        SELECT id, slug, name FROM organizations
-        WHERE id=$1 AND access_enabled AND settings @> '{"onboarding_pending": true}'
+        SELECT id, slug, name, settings @> '{"onboarding_pending": true}' AS pending FROM organizations
+        WHERE id=$1 AND access_enabled
         FOR UPDATE
       `, [user.orgId]);
-      if (!org) {
+      if (!org?.pending) {
         await db.query("ROLLBACK");
-        return json({error:"Workspace setup is unavailable or already complete."},409);
+        if (!org) return json({error:"Workspace setup is unavailable."},403);
+        return json({code:"ONBOARDING_COMPLETE", error:"Workspace setup is already complete."},409);
       }
       workspace = org;
       const updated = await db.query(`

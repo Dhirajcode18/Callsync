@@ -11,9 +11,11 @@ export async function identity(token?:string, requestHost?:string|null) {
   if (!token) return null;
   const result = await pool().query<{
     id: string; email: string; org_id: string; full_name: string; role: UserRole;
-    is_active: boolean; selected_role: UserRole | null; slug: string; company_name: string;
+    is_active: boolean; selected_role: UserRole | null; slug: string; company_name: string; onboarding_pending: boolean;
   }>(
-    `SELECT a.id,a.email,u.org_id,u.full_name,u.role,u.is_active,s.selected_role,o.slug,o.name AS company_name FROM account_sessions s
+    `SELECT a.id,a.email,u.org_id,u.full_name,u.role,u.is_active,s.selected_role,o.slug,o.name AS company_name,
+       o.settings @> '{"onboarding_pending": true}' AS onboarding_pending
+     FROM account_sessions s
      JOIN accounts a ON s.account_id=a.id JOIN users u ON u.id=a.id
      LEFT JOIN organizations o ON o.id=u.org_id
      WHERE s.token_hash=$1 AND s.expires_at>now() AND o.access_enabled IS DISTINCT FROM false

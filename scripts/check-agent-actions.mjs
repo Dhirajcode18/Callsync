@@ -24,7 +24,8 @@ try {
   assert.equal((await request("health")).dbConnected,true);
   await request("bootstrap",undefined,401);
   await provisionFixtureWorkspace(db,base,request,{name:"Check workspace",slug,email,password,adminName:"Test User"});
-  const workspace=await request("onboarding",{fullName:"Test User",phone:"1234567890",stages:[{name:"First"}]});
+  const expectedOrgId=(await request("bootstrap")).data.organization.id;
+  const workspace=await request("onboarding",{expectedOrgId,fullName:"Test User",phone:"1234567890",stages:[{name:"First"}]});
   assert.equal(workspace.mode,"postgres");
   const agent=(await request("agents/voice/profile",{action:"create",profile:{
     name:"Aarohi",industry:"Clinic",business:"Test",voice:"simran",language:"en-IN",goal:"Demo",opening:"",steps:[],facts:"",

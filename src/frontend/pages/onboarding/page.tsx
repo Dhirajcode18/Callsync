@@ -2,8 +2,10 @@
 import {useClientSession,type ClientSession} from "@/lib/auth/client-session";
 import { phoneHint, validOnboardingPhone } from "@/lib/onboarding-phone";
 
-import React, { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "@/frontend/navigation";
+import { z } from "zod";
+import React, { Suspense, useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useSearchParams } from "@/frontend/navigation";
 import {
   ArrowDown,
   ArrowUp,
@@ -25,13 +27,10 @@ import {
   Users,
 } from "lucide-react";
 import { useRevOSStore } from "@/store/revos-store";
-import { Badge, Button, Card } from "@/components/ui/primitives";
-import type { InvitationDelivery } from "@/lib/workspace-invitations";
+import { Badge, Button } from "@/components/ui/primitives";
 import {
-  channelConfigurationLabels,
   onboardingChannelNames,
   type OnboardingChannel,
-  type OnboardingChannels,
 } from "@/lib/onboarding-channels";
 
 const PRESET_STAGES = [
@@ -50,14 +49,36 @@ const STEPS_META = [
   { num: 5, description: "Import contacts or copy your webhook before launching.", title: "Import / Webhook", eta: "~45 sec", icon: FileSpreadsheet },
 ] as const;
 
-type SetupResult = {
-  invitations?: { email: string; role: string; link: string; delivery: InvitationDelivery }[];
-  importResult?: { totalRows: number; inserted: number; updated: number; skipped: number; failed: number } | null;
-  channels?: OnboardingChannels;
-};
+const stepNumber = z.number().int().min(1).max(5);
+const inviteRoleSchema = z.enum(["agent", "manager"]);
+const draftSchema = z.object({
+  step: stepNumber,
+  fullName: z.string(),
+  phone: z.string(),
+  stages: z.array(z.object({
+    name: z.string(), color: z.string(), is_closed_won: z.boolean(),
+    status_type: z.enum(["open", "won", "lost"]),
+  })),
+  newStageName: z.string(),
+  invites: z.array(z.object({ email: z.string(), role: inviteRoleSchema })),
+  inviteEmail: z.string(),
+  inviteRole: inviteRoleSchema,
+  requestedChannels: z.array(z.enum(["voice", "whatsapp", "email", "sms"])),
+  completedSteps: z.array(stepNumber),
+  skippedSteps: z.array(stepNumber),
+});
+
+function readDraft(key: string | null) {
+  if (!key) return;
+  try {
+    return draftSchema.safeParse(JSON.parse(sessionStorage.getItem(key) ?? "null")).data;
+  } catch {
+    return undefined;
+  }
+}
 
 function OnboardingWizardInner({session}:{session:ClientSession|null}) {
-  const router = useRouter();
+  const navigate = useNavigate();
   const searchParams = useSearchParams();
   const requestedStep = Number(searchParams.get("step") || 1);
   const initialStep = Number.isInteger(requestedStep) ? Math.min(5, Math.max(1, requestedStep)) : 1;
@@ -74,41 +95,65 @@ function OnboardingWizardInner({session}:{session:ClientSession|null}) {
     showToast,
   } = useRevOSStore();
 
-  const [step, setStep] = useState<number>(initialStep);
+  const draftKey = liveWorkspace ? "callsync.setup.v1:" + organization.id + ":" + session.userId : null;
+  const [draft] = useState(() => readDraft(draftKey));
+  const [step, setStep] = useState(draft?.step ?? (liveWorkspace ? 1 : initialStep));
+  const [completedSteps, setCompletedSteps] = useState(draft?.completedSteps ?? []);
+  const [skippedSteps, setSkippedSteps] = useState(draft?.skippedSteps ?? []);
+
+  function recordStep(number: number, skipped = false) {
+    if (!liveWorkspace) {
+      if (skipped) skipOnboardingStep(number);
+      else completeOnboardingStep(number);
+      return;
+    }
+    setCompletedSteps(previous => [...previous.filter(n => n !== number), ...(skipped ? [] : [number])]);
+    setSkippedSteps(previous => [...previous.filter(n => n !== number), ...(skipped ? [number] : [])]);
+  }
 
   // Step 1: Workspace and Organization Admin
   const [demoOrgName, setOrgName] = useState(session?.companyName || organization.name || "Acme Revenue Corp");
   const [demoOrgSlug, setOrgSlug] = useState(session?.companyName?.toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || organization.slug || "acme-revos");
   const orgName = liveWorkspace ? organization.name : demoOrgName;
   const orgSlug = liveWorkspace ? organization.slug : demoOrgSlug;
-  const [fullName, setFullName] = useState(session?.fullName || "Arjun Kapoor");
+  const [fullName, setFullName] = useState(draft?.fullName ?? session?.fullName ?? "Arjun Kapoor");
   const [roleSelection] = useState<"super_admin">("super_admin");
-  const [phone, setPhone] = useState(session?.mode==="postgres" ? "" : "+919810011001");
+  const [phone, setPhone] = useState(liveWorkspace ? draft?.phone ?? "" : "+919810011001");
   const [phoneTouched, setPhoneTouched] = useState(false);
   const phoneValid = validOnboardingPhone(phone);
   const phoneInvalid = !phoneValid && (phoneTouched || phone.length > 0);
 
   // Step 2: Pipeline Stages
-  const [stages, setStages] = useState(PRESET_STAGES);
-  const [newStageName, setNewStageName] = useState("");
+  const [stages, setStages] = useState(draft?.stages ?? PRESET_STAGES);
+  const [newStageName, setNewStageName] = useState(draft?.newStageName ?? "");
 
   // Step 3: Team Invites
   const [invites, setInvites] = useState<
     Array<{ email: string; role: "manager" | "agent" }>
-  >([]);
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<"manager" | "agent">("agent");
+  >(draft?.invites ?? []);
+  const [inviteEmail, setInviteEmail] = useState(draft?.inviteEmail ?? "");
+  const [inviteRole, setInviteRole] = useState<"manager" | "agent">(draft?.inviteRole ?? "agent");
 
   // Step 4: Channels (Optional)
   const [channels, setChannels] = useState(onboardingProgress.connectedChannels);
-  const [requestedChannels, setRequestedChannels] = useState<OnboardingChannel[]>([]);
+  const [requestedChannels, setRequestedChannels] = useState<OnboardingChannel[]>(draft?.requestedChannels ?? []);
   const [voiceDidInput, setVoiceDidInput] = useState("+918045681000");
 
   // Step 5: CSV Upload or Webhook
   const [contactFile, setContactFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<SetupResult | null>(null);
+
+  useEffect(() => {
+    if (!draftKey || submitting) return;
+    try {
+      sessionStorage.setItem(draftKey, JSON.stringify({
+        step, fullName, phone, stages, newStageName, invites, inviteEmail, inviteRole,
+        requestedChannels, completedSteps, skippedSteps,
+      }));
+    } catch { /* Setup still works when browser storage is disabled. */ }
+  }, [draftKey, submitting, step, fullName, phone, stages, newStageName, invites,
+    inviteEmail, inviteRole, requestedChannels, completedSteps, skippedSteps]);
 
   const webhookPath = `/api/webhooks/leads/${orgSlug || "your-workspace"}`;
 
@@ -139,7 +184,7 @@ function OnboardingWizardInner({session}:{session:ClientSession|null}) {
     }
     setError(null);
     if (!liveWorkspace) updateOrganizationIdentity(orgName.trim() || "CallSync Workspace", orgSlug.trim() || "acme");
-    completeOnboardingStep(1);
+    recordStep(1);
     setStep(2);
   };
 
@@ -155,7 +200,7 @@ function OnboardingWizardInner({session}:{session:ClientSession|null}) {
         status_type: st.status_type,
       }))
     );
-    completeOnboardingStep(2);
+    recordStep(2);
     setStep(3);
   };
 
@@ -165,13 +210,13 @@ function OnboardingWizardInner({session}:{session:ClientSession|null}) {
       return;
     }
     setError(null);
-    completeOnboardingStep(3);
+    recordStep(3);
     setStep(4);
   };
 
   const handleStep4Save = () => {
     if (!liveWorkspace) setOnboardingChannels(channels);
-    completeOnboardingStep(4);
+    recordStep(4);
     setStep(5);
   };
 
@@ -182,7 +227,7 @@ function OnboardingWizardInner({session}:{session:ClientSession|null}) {
       setInviteEmail("");
     }
     if (step === 4) setRequestedChannels([]);
-    skipOnboardingStep(step);
+    if (step < 5) recordStep(step, true);
     if (step < 5) {
       setStep(step + 1);
     } else {
@@ -202,6 +247,7 @@ function OnboardingWizardInner({session}:{session:ClientSession|null}) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          expectedOrgId: liveWorkspace ? organization.id : undefined,
           orgName,
           orgSlug,
           fullName,
@@ -213,18 +259,25 @@ function OnboardingWizardInner({session}:{session:ClientSession|null}) {
         }),
       });
       const json = await res.json();
-      if (!res.ok) {
+      const alreadyComplete = res.status === 409 && json.code === "ONBOARDING_COMPLETE";
+      if (!res.ok && !alreadyComplete) {
         setError(json.error || "Onboarding failed");
+        setSubmitting(false);
         return;
       }
-      if (!skippedLast) completeOnboardingStep(5);
+      if (draftKey) {
+        try { sessionStorage.removeItem(draftKey); } catch { /* Storage unavailable. */ }
+        window.location.replace("/dashboard");
+        return;
+      }
+      recordStep(5, skippedLast);
       if(json.mode==="demo") document.cookie = "businessos_demo=1; path=/; max-age=604800; SameSite=Lax";
-      setResult(json);
+
+      void navigate("/dashboard", { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save your setup.");
-    } finally {
-      setSubmitting(false);
     }
+    setSubmitting(false);
   };
 
   const moveStage = (idx: number, dir: -1 | 1) => {
@@ -234,68 +287,6 @@ function OnboardingWizardInner({session}:{session:ClientSession|null}) {
     [copy[idx], copy[target]] = [copy[target], copy[idx]];
     setStages(copy);
   };
-
-  if (result) {
-    return (
-      <main className="mx-auto max-w-2xl p-6">
-        <Card className="space-y-5 p-6">
-          <h1 className="text-2xl font-semibold">Your workspace is ready</h1>
-          {result.channels && Object.keys(result.channels).length > 0 && (
-            <section className="space-y-2 text-sm">
-              <h2 className="font-semibold">Saved channel selections</h2>
-              <p>These preferences record the channels you plan to configure. Setup checks server settings here.</p>
-              <ul>
-                {Object.entries(result.channels).map(([channel, status]) => (
-                  <li key={channel}>{onboardingChannelNames[channel as OnboardingChannel]} · {channelConfigurationLabels[status]}</li>
-                ))}
-              </ul>
-            </section>
-          )}
-          {result.importResult && (
-            <p role="status">
-              {result.importResult.totalRows} rows processed · {result.importResult.inserted} added · {result.importResult.updated} updated · {result.importResult.skipped} skipped · {result.importResult.failed} failed
-            </p>
-          )}
-          {!!result.invitations?.length && (
-            <section className="space-y-3">
-              <h2 className="font-semibold">Teammate invitations</h2>
-              <p className="text-sm">Recipients accept from the email and choose a password. Each link can be used once and expires after seven days.</p>
-              {result.invitations.map(({email, role, link, delivery}) => {
-                const url = new URL(link, window.location.origin).href;
-                return (
-                  <div key={email} className="space-y-2">
-                    <label className="block text-sm">
-                      {email} · {role === "manager" ? "Manager" : "Agent"}
-                      <input className="mt-1 w-full rounded-lg border bg-transparent p-2" value={url} readOnly onFocus={(event) => event.target.select()} />
-                    </label>
-                    <p className="text-xs" role="status">{delivery === "sent"
-                      ? "Invitation submitted to the email provider."
-                      : delivery === "unconfigured"
-                        ? "Email needs a verified sender and a public workspace URL."
-                        : delivery === "test_recipient_only"
-                          ? "Email not sent. CallSync is limited to the configured test inbox. Local links work only on this computer."
-                          : "The email provider did not confirm the send."}</p>
-                    <Button type="button" size="sm" variant="outline" onClick={async () => {
-                      try {
-                        await navigator.clipboard.writeText(url);
-                        showToast("Copied invitation link");
-                      } catch {
-                        showToast("Select the link to copy it manually");
-                      }
-                    }}>Copy invitation link</Button>
-                  </div>
-                );
-              })}
-            </section>
-          )}
-          <Button onClick={() => {
-            if (liveWorkspace) window.location.assign("/dashboard");
-            else router.push("/dashboard");
-          }}>Open Dashboard</Button>
-        </Card>
-      </main>
-    );
-  }
 
   const meta = STEPS_META[step - 1];
 
@@ -321,8 +312,8 @@ function OnboardingWizardInner({session}:{session:ClientSession|null}) {
             <div className="grid grid-cols-5 gap-1 md:mt-3 md:grid-cols-1 md:gap-2">
               {STEPS_META.map(item => {
                 const active = step === item.num;
-                const done = onboardingProgress.completedSteps.includes(item.num);
-                const skipped = onboardingProgress.skippedSteps.includes(item.num);
+                const done = (liveWorkspace ? completedSteps : onboardingProgress.completedSteps).includes(item.num);
+                const skipped = (liveWorkspace ? skippedSteps : onboardingProgress.skippedSteps).includes(item.num);
                 const Icon = done && !active ? Check : item.icon;
                 return (
                   <button key={item.num} type="button" disabled={submitting}
@@ -570,7 +561,7 @@ function OnboardingWizardInner({session}:{session:ClientSession|null}) {
           {step === 3 && (
             <div className="space-y-4 text-xs">
               {liveWorkspace ? <>
-              <p>Choose a role for each teammate. Their invitation links will be ready after you launch.</p>
+              <p>Choose a role for each teammate. CallSync will create their invitations when you launch.</p>
 
               <div className="flex gap-2">
                 <input
@@ -768,7 +759,7 @@ function OnboardingWizardInner({session}:{session:ClientSession|null}) {
                     <span>Upload CSV of Leads / Contacts</span>
                   </div>
                   <p className="text-[11px] text-zinc-500">
-                    Columns: <code>Name, Phone, Email, Company</code>
+                    Columns: <code>Name, Phone, Email, Company</code>. Select the file again after refreshing.
                   </p>
                   <input
                     type="file"
@@ -847,10 +838,11 @@ function OnboardingWizardInner({session}:{session:ClientSession|null}) {
 }
 
 export default function OnboardingWizardPage() {
-  const session=useClientSession();
+  const session = useClientSession();
+  const orgId = useRevOSStore(state => state.organization.id);
   return (
     <Suspense fallback={<div className="p-8 text-center text-xs text-zinc-500">Loading CallSync Setup...</div>}>
-      <OnboardingWizardInner key={session?.userId} session={session} />
+      <OnboardingWizardInner key={orgId + ":" + session?.userId} session={session} />
     </Suspense>
   );
 }

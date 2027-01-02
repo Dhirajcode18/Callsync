@@ -29,6 +29,7 @@ export async function pageAccess(request: NextRequest, path: string) {
   }
   if (profile.role==="agent" && pathname.startsWith("/dashboard") && pathname!=="/dashboard/agent")
     return {redirect:"/dashboard/agent"};
+  if (pathname === "/onboarding" && !profile.onboarding_pending) return {redirect:"/dashboard"};
   if (!canVisit(profile.role,pathname))
     return {redirect:"/dashboard"};
   return null;
