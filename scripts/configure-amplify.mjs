@@ -25,7 +25,11 @@ if (process.argv.includes("--configure-mail")) {
   aws(["var", "set", "INVITATION_FROM_EMAIL", sender, "-e", target]);
 }
 if (process.argv.includes("--connect") && target === "preview") {
+  // Connecting Git sets default branch triggers. Hold main until sandbox acceptance.
   aws(["app", "edit", "--git", repository, "--git-branch", "main"]);
+  aws(["env", "edit", "--deploy-on-push", "disable", "--deploy-on-pull-request", "disable",
+    "--deploy-on-fork-pull-request", "disable", "-e", "production"]);
+  aws(["env", "get", "-e", "production"]);
 }
 aws(["env", "edit", "--git-branch", branch, "--deploy-on-push", "enable", "-e", target]);
 aws(["env", "get", "-e", target]);
