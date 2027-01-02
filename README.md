@@ -35,3 +35,14 @@ npm.cmd start
 ```
 
 The build writes the React app to `frontend-dist` before building the API server. Deploy the compiled frontend with the server. Both the app and its API use the same origin, including authentication cookies and shared links.
+
+## Sandbox releases and recovery email
+
+GitHub Actions checks pushes to `sandbox` and `main`, and pull requests into `main`. Amplify Gen 3 runs the deployment independently. Its build runs the recovery configuration and mock tests before packaging Next.js.
+
+1. Sign in with `aws login`. Use the callsync app in the correct AWS region. Check `aws amplifygen3 app get` and confirm the GitHub connection belongs to Dhirajcode18/Callsync.
+2. In Amplify preview, set a separate sandbox DATABASE_URL secret with the account and platform reset migrations applied. Set WORKSPACE_PUBLIC_URL to the workspace HTTPS origin and PLATFORM_ADMIN_HOST to a different hostname without a scheme. Both domains must point to preview. Use the equivalent production settings only in production.
+3. From the project root, run `node scripts/configure-amplify.mjs preview --connect --configure-mail`. The connect flag sets main as the production branch and restricts preview to sandbox. Omit it when already connected. The mail flag copies only RESEND_API_KEY (as a secret) and INVITATION_FROM_EMAIL from the process or .env.local. Omit it if those settings already exist in Amplify. Use a sender verified by Resend.
+4. Push sandbox. For an already pushed commit, push a new sandbox commit if no build started. Confirm the deployed commit matches GitHub and /api/health reports a connected database.
+5. Test /platform/login?recover=1 on the admin host and /login?recover=1 on the workspace host with sandbox accounts. Check inbox delivery, new password sign-in, old session rejection and single-use links. Check the client portal returns to the correct organization.
+6. After sandbox acceptance, configure production with `node scripts/configure-amplify.mjs production --configure-mail`. Merge the tested sandbox pull request into main to publish. Require reviewed pull requests and the verify check in GitHub branch rules to prevent direct pushes bypassing review.

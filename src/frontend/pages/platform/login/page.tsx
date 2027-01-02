@@ -35,7 +35,7 @@ function Recovery({reset}:{reset:boolean}){
     finally{setBusy(false);}
   }
   return <div className="mx-auto grid w-full max-w-sm gap-5">
-    <h2 className="text-2xl font-semibold">{reset?"Reset Super Admin password":"Forgot password?"}</h2>
+    <h2 className="text-2xl font-semibold">{reset?"Reset Super Admin password":"Forgot your Super Admin password?"}</h2>
     {message ? <p role="status" className="break-words rounded-xl bg-indigo-50 p-4 text-sm leading-6 text-indigo-900">{message}</p> :
       invalid ? <p role="alert">This link is invalid. Open the full link or request a new one.</p> :
       <form className="grid gap-5 text-sm font-medium" onSubmit={submit}>

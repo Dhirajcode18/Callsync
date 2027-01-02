@@ -6,7 +6,7 @@
   },
   "deploy": {
     "install": "npm ci",
-    "build": "npx --yes @aws-amplifygen3/adapter-nextjs@1.1.1",
+    "build": "npm run check:recovery-config && npm run check:recovery && npx --yes @aws-amplifygen3/adapter-nextjs@1.1.1",
     "output_directory": ".amplify"
   }
 }

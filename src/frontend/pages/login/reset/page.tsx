@@ -27,6 +27,7 @@ export default function ResetPasswordPage() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
+      window.history.replaceState(window.history.state, "", "/login/reset");
       setPassword("");
       setConfirmation("");
       setSignInPath(result.signInPath);

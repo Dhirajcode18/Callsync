@@ -8,6 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
+    "check:recovery-config": "tsx scripts/check-recovery-config.ts",
+    "check:recovery": "tsx scripts/check-resend-routing.ts && tsx scripts/check-password-recovery.ts",
     "verify:backend": "tsx scripts/verify-backend.ts",
     "db:migrate": "node scripts/migrate.mjs",
     "dev:api": "next dev --hostname 127.0.0.1 --port 3001",

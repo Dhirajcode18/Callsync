@@ -15,7 +15,8 @@ const json=(value:unknown,status=200)=>Response.json(value,{status,headers:{"Cac
 const invalid=()=>json({error:"This link is invalid, expired or already used. Request a new link."},410);
 
 async function sendLink(email:string,base:string,mail:NonNullable<ReturnType<typeof resendSettings>>) {
-  if (/@(?:example\.(?:com|org|net)|[^@]+\.invalid)$/i.test(email)) return;
+  if ((mail.testRecipient && email !== mail.testRecipient) ||
+      /@(?:example\.(?:com|org|net)|[^@]+\.invalid)$/i.test(email)) return;
   const token=randomBytes(32).toString("base64url");
   const hash=digest(token);
   const issued=await pool().query(`INSERT INTO platform_password_resets(email,token_hash,expires_at)
@@ -47,8 +48,11 @@ export async function POST(request:Request) {
   if(!parsed.success)return json({error:"Check your email or use a valid link and a password of at least 12 characters."},400);
   const data=parsed.data;
   if(data.action==="request"){
-    const mail=resendSettings();
-    if(!mail)return json({error:"Platform recovery email is not configured."},503);
+    const mail=resendSettings(process.env.NODE_ENV==="development" && !process.env.INVITATION_FROM_EMAIL?.trim());
+    if(!mail || !process.env.DATABASE_URL?.trim()){
+      console.error("Platform password recovery requires DATABASE_URL, RESEND_API_KEY and INVITATION_FROM_EMAIL.");
+      return json({error:"Password recovery is temporarily unavailable. Contact your platform administrator."},503);
+    }
     after(async()=>{
       try {await sendLink(data.email,base,mail);}
       catch {console.error("Could not send platform password reset.");}

@@ -143,6 +143,7 @@ export default function LoginPage() {
             {forgotOpen ? (
               <form onSubmit={requestPasswordReset} className="space-y-3 text-sm">
                 <h2 className="font-semibold">Reset your password</h2>
+                <p>Enter your workspace or client email. The link works once and expires in 30 minutes.</p>
                 <label className="block">
                   Account email
                   <input required type="email" autoComplete="email" maxLength={254}
