@@ -1,0 +1,12 @@
+{
+  "name": "callsync",
+  "env": {
+    "production": {},
+    "preview": {}
+  },
+  "deploy": {
+    "install": "npm ci",
+    "build": "npm run check:recovery-config && npm run check:recovery && npx --yes @aws-amplifygen3/adapter-nextjs@1.1.1",
+    "output_directory": ".amplify"
+  }
+}

@@ -70,7 +70,8 @@ try {
     const registration = await request("auth",signup,201);
     assert.equal(registration.session.role,"super_admin");
     assert.equal(await request("route-access?path=/onboarding"),null);
-    assert.equal((await request("bootstrap")).data.organization.slug,slug);
+    const setupOrg = (await request("bootstrap")).data.organization;
+    assert.equal(setupOrg.slug,slug);
     await request("auth",{...signup,slug:slug+"-duplicate"},409);
     await request("auth",{...signup,email:"other-"+email},409);
     await request("auth",undefined,200,"DELETE");
@@ -88,6 +89,7 @@ try {
     const fileName = `check-${index + 1}.csv`;
     const contactName = `CSV Contact ${index + 1}`;
     const setup = {
+      expectedOrgId: setupOrg.id,
       orgName: companyName,
       orgSlug: slug,
       fullName: "Test User",
@@ -98,6 +100,10 @@ try {
       contacts: { fileName, csv: `Name,Phone,Email,Company\nInitial row,${phone},,Check Co\n${contactName},${phone},,Check Co\nInvalid,,,` },
     };
     await browserSession().request("onboarding", setup, 401);
+    for (const expectedOrgId of [undefined, randomUUID()]) {
+      const stale = await request("onboarding", {...setup, expectedOrgId}, 409);
+      assert.equal(stale.code, "WORKSPACE_CHANGED");
+    }
     for (const phone of ["", "123456789", "12345678901", "12345abcde", "+9112345678901"]) {
       const rejected = await request("onboarding", {...setup, phone}, 400);
       assert.match(rejected.error, /10 digits/);
@@ -113,7 +119,8 @@ try {
     assert.equal(workspace.importResult.skipped, 0);
     assert.equal(workspace.importResult.failed, 1);
     assert.deepEqual(Object.keys(workspace.channels).sort(), [...channels].sort());
-    await request("onboarding", setup, 409);
+    assert.equal((await request("onboarding", setup, 409)).code, "ONBOARDING_COMPLETE");
+    assert.deepEqual(await request("route-access?path=/onboarding"), {redirect:"/dashboard"});
     assert.equal(workspace.invitations[0].email, inviteEmail);
     const invitePath = new URL(workspace.invitations[0].link, base).pathname;
     const token = invitePath.split("/").at(-1);
@@ -209,7 +216,7 @@ try {
 
     await teammate.request("auth", {action:"login", email:inviteEmail, password, role:role === "manager" ? "admin" : "agent"});
     const route = (path) => "route-access?" + new URLSearchParams({path});
-    for (const path of ["/settings", "/admin/accounts", "/settings/team", "/settings/telephony", "/settings/billing", "/onboarding"]) {
+    for (const path of ["/settings", "/admin/accounts", "/settings/team", "/settings/telephony", "/settings/billing"]) {
       assert.equal(await request(route(path)), null, "Organization Admin " + path);
     }
     for (const path of ["/crm/contacts", "/crm/leads", "/catalog", "/settings", "/settings/security", "/settings/notifications"]) {

@@ -90,3 +90,5 @@ desktop.ini
 /BACKEND_BLUEPRINT.md
 /PRD_AND_ARCHITECTURE.md
 /sarvam_chat.py
+/.amplify/
+/amplify.local.json

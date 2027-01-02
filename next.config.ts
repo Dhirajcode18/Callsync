@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  distDir: process.env.NEXT_DIST_DIR || ".next-api",
+  // Amplify packages the production server's build under .next.
+  distDir: process.env.NODE_ENV === "development" ? process.env.NEXT_DIST_DIR || ".next-api" : ".next",
   turbopack: {root: __dirname},
   cacheComponents: true,
   partialPrefetching: true,
